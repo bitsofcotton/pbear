@@ -57,11 +57,11 @@ extern "C" {
   int pdata[] = {
 #include "pdata.h"
   };
-  static unsigned long long last;
-  static unsigned long long lastptr;
-  static unsigned long long sam_upper;
-  static unsigned long long *v_alloc;
-  static int *in_use;
+  size_t last;
+  size_t lastptr;
+  size_t sam_upper;
+  size_t *v_alloc;
+  int *in_use;
   // N.B. thanks to musl-1.2.3/src/prng/rand.c
   static unsigned long long prng_seed(1234);
   static int prng_idx(0);
@@ -80,17 +80,17 @@ extern "C" {
 #define M_ALLOC (32 * 1024 * 1024)
 #if !defined(_USERLAND_)
   EFI_STATUS calc() ;
-  static unsigned long long simplealloc_init() {
-    unsigned long long heap = 0;
+  static size_t simplealloc_init() {
+    size_t heap = 0;
     EFI_STATUS status;
     status = BS->AllocatePages(AllocateAnyPages, EfiLoaderData,
       1200 * 1024 * 1024 / (4 * 1024), &heap);
     if (status != EFI_SUCCESS)
       panic("BS->AllocatePages()");
-    unsigned long long stack(heap);
-    v_alloc = reinterpret_cast<unsigned long long *>(heap + 64 * 1024 * 1024);
-    in_use  = reinterpret_cast<int*>(heap + M_ALLOC * sizeof(unsigned long long) + 64 * 1024 * 1024);
-    last    = heap + M_ALLOC * sizeof(unsigned long long) * 2 + 64 * 1024 * 1024;
+    size_t stack(heap);
+    v_alloc = reinterpret_cast<size_t*>(heap + 64 * 1024 * 1024);
+    in_use  = reinterpret_cast<int*>(heap + M_ALLOC * sizeof(size_t) + 64 * 1024 * 1024);
+    last    = heap + M_ALLOC * sizeof(size_t) * 2 + 64 * 1024 * 1024;
     sam_upper = heap + 1200 * 1024 * 1024;
     lastptr = 0;
     return stack;
@@ -104,7 +104,7 @@ extern "C" {
     IH = image;
     BS->SetWatchdogTimer(0, 0, 0, NULL);
     efi_video_init();
-    unsigned long long stack(simplealloc_init());
+    size_t stack(simplealloc_init());
 #if defined(IA32)
     asm("movl %0, %%esp; call calc;" : : "r"(stack + 64 * 1024 * 1024 - 64) );
 #else
@@ -141,19 +141,15 @@ inline void* operator new[](size_t, void* __p) noexcept { return __p; }
 #include <new>
 #endif
 
-// N.B. we can cache then apply output but no effects on userland test.
-// #define _P_DELAY_ 1
-
-// N.B. we can output bare average, this with external p0 0 | p0 0 | p2 z--
-//      chain better works. don't know why.
-// #define _P_BARE_  1
-
-#define _BURN_ 5
 #define _P_RAW_ 1
+#if !defined(_P_RAW_)
+#define _P_TEST_ 1
+#endif
+
 #define _FLOAT_BITS_ 32
 #define _SIMPLEALLOC_ 64
-namespace {
 #include "cppimport.hh"
+namespace {
 #include "lieonn.hh"
 typedef myfloat num_t;
 
@@ -175,18 +171,18 @@ static void showOut(const num_t& sum, int& ctr, int& tctr) {
 
 #if defined(_USERLAND_)
 int main(int argc, char* argv[]) {
-  unsigned long long heap = (unsigned long long)malloc(1200 * 1024 * 1024);
-  unsigned long long stack(heap);
-  v_alloc = reinterpret_cast<unsigned long long *>(heap + 32 * 1024 * 1024);
-  in_use  = reinterpret_cast<int*>(heap + M_ALLOC * sizeof(unsigned long long) + 32 * 1024 * 1024);
-  last    = heap + M_ALLOC * sizeof(unsigned long long) * 2 + 32 * 1024 * 1024;
+  size_t heap = (size_t)malloc(1200 * 1024 * 1024);
+  size_t stack(heap);
+  v_alloc = reinterpret_cast<size_t*>(heap + 32 * 1024 * 1024);
+  in_use  = reinterpret_cast<int*>(heap + M_ALLOC * sizeof(size_t) + 32 * 1024 * 1024);
+  last    = heap + M_ALLOC * sizeof(size_t) * 2 + 32 * 1024 * 1024;
   sam_upper = heap + 1200 * 1024 * 1024;
   lastptr = 0;
 #else
 EFI_STATUS calc() {
 #endif
   puts("preparing...");
-  const int cols(1);
+  const int cols(4);
   const int length(loop22<num_t>() + 2 + (1 << cols));
   const num_t bmsqpi(binMargin<num_t>(sqrt(num_t().pi()) / num_t(int(4))));
   puthex(bmsqpi.m); puthex(bmsqpi.e);
@@ -202,31 +198,19 @@ EFI_STATUS calc() {
  bbreak:
   for(int i = length; 0 < i; i --) pnextcacher<num_t>(i, 1);
 #endif
-  const int Mlen(max(length + 25, int(sizeof(pdata) / sizeof(int)) ));
-  SimpleVector<num_t> M0(_BURN_ * cols);
-  M0.O();
-  idFeeder<SimpleVector<num_t> > D0(length);
-  idFeeder<SimpleVector<num_t> > D1(0);
-  D1.res.entity.reserve(Mlen);
+  int ctr(0);
+  int tctr(0);
+  idFeeder<vector<SimpleVector<num_t> > > D(length);
+#if defined(_P_RAW_)
+  idFeeder<SimpleVector<num_t> > res0(length);
+  SimpleVector<num_t> pred;
+#endif
 #if !defined(_USERLAND_)
   pncr_cp->reserve(Mlen);
 #endif
-#if !defined(_P_DELAY_)
-    int ctr(0);
-    int tctr(0);
-    SimpleVector<num_t> M1(M0.size());
-    SimpleVector<num_t> M2(M0.size());
-    SimpleVector<num_t> M3(M0.size());
-    M1.O(); M2.O(); M3.O();
-    idFeeder<SimpleVector<num_t> > D2(0);
-    idFeeder<SimpleVector<num_t> > D3(0);
-    D2.res.entity.reserve(Mlen);
-    D3.res.entity.reserve(Mlen);
-#endif
-  for(int lc = 0; 0 <= lc && lc < Mlen; lc ++) {
-    SimpleVector<num_t> vbuf0(M0.size());
-    SimpleVector<num_t> vbuf(M0.size() * 3);
-    vbuf0.O(); vbuf.O();
+  for(int lc = 0; 0 <= lc; lc ++) {
+    SimpleVector<num_t> vbuf(cols);
+    vbuf.O();
     switch(m) {
     case 'n': {
       char buf[0x200];
@@ -239,16 +223,16 @@ EFI_STATUS calc() {
 #endif
       buf[i] = '\0';
       num_t nx;
-      vbuf0[0] = nx;
+      vbuf[0] = nx;
       break;
     } case 'r': {
       for(int i = 0; i < cols; i ++)
-        vbuf0[i] = myrandom() & 1 ? - num_t(int(1)) : num_t(int(1));
+        vbuf[i] = myrandom() & 1 ? - num_t(int(1)) : num_t(int(1));
       break;
     } case 'd': {
       if(sizeof(pdata) / sizeof(int) <= lc) goto bbbreak;
       for(int i = 0; i < cols; i ++) {
-        vbuf0[i] = (num_t(pdata[lc]) - num_t(int(999)) / num_t(int(2)))
+        vbuf[i] = (num_t(pdata[lc]) - num_t(int(999)) / num_t(int(2)))
           / num_t(int(1000));
         pdata[lc] <<= 1;
         pdata[lc]  |= pdata[lc] >> 10;
@@ -259,95 +243,57 @@ EFI_STATUS calc() {
     } case 'k': {
       const int x(efi_cons_getc(0));
       if('a' <= x && x <= 'z') {
-        vbuf0[0] = sgn<num_t>(num_t(x - 'a') / num_t('z' - 'a') - num_t(int(1))
+        vbuf[0] = sgn<num_t>(num_t(x - 'a') / num_t('z' - 'a') - num_t(int(1))
           / num_t(int(2)));
       } else goto lnext;
       break;
 #endif
     } }
-    for(int j = 0; j < cols; j ++) for(int i = 0; i < _BURN_; i ++)
-      vbuf[i + j * _BURN_] = myprandom() & 1 ? - vbuf0[j] : vbuf0[j];
-    vbuf.setVector(0, offsetHalf<num_t>(vbuf.subVector(0, M0.size() )) );
-    vbuf.setVector(M0.size(), mother<num_t>(vbuf.subVector(0, M0.size() )));
-    vbuf.setVector(M0.size() * 2, mother<num_t>(vbuf.subVector(M0.size(),
-      M0.size() )));
-    D0.next(vbuf);
-    vbuf.setVector(0, unOffsetHalf<num_t>(vbuf.subVector(0, M0.size() )) );
-    if(D0.full) {
-      D1.next(vbuf.subVector(0, M0.size()).tdot(M0));
-#if !defined(_P_DELAY_)
-      for(int i = 0; i < cols; i ++) {
-        num_t vpsum(int(0));
-        num_t rvpsum(int(0));
-        for(int j = 0; j < _BURN_; j ++) {
-          const int ii(j + i * _BURN_);
-          vpsum  += M1[ii] + M3[ii];
-          rvpsum += D1.res[D1.res.size() - 1][ii];
-        }
-#if defined(_P_BARE_)
-        show3(rvpsum);
-        showOut(rvpsum, ctr, tctr);
+    {
+      vector<SimpleVector<num_t> > vvbuf;
+      vvbuf.reserve(1); vvbuf.emplace_back(move(vbuf));
+      D.next(vvbuf);
+    }
+    if(D.full) {
+      SimpleVector<vector<SimpleVector<num_t> > > cache(D.res);
+#if defined(_P_TEST_)
+      SimpleVector<SimpleVector<num_t> > j(predVec<num_t, 2>(move(cache), 2, string("j")));
+      num_t x(int(0));
+      for(int i = 0; i < j[0].size(); i ++) x += j[0][i];
+      show3(x);
+      showOut(x, ctr, tctr);
 #else
-        show3(vpsum *= rvpsum);
-        showOut(vpsum, ctr, tctr);
-#endif
+      if(pred.size()) {
+        num_t x(int(0));
+        const SimpleVector<num_t> j(pred.tdot(D.res[D.res.size() - 1][0]));
+        for(int i = 0; i < j.size(); i ++) x += j[i];
+        show3(x);
+        showOut(x, ctr, tctr);
       }
-      D2.next(D1.res[D1.res.size() - 1] - M1);
-      D3.next(M1);
-      M1 = p0maxNext<num_t>(D1.res);
-      M2 = p0maxNext<num_t>(D2.res);
-      M3 = p0maxNext<num_t>(D3.res);
+      res0.next(predVec<num_t, 2>(move(cache), 2, string("j") )[0]);
+      if(res0.full) {
+        const int len(res0.res.size() - min(loop82(), max(loop22<num_t>() + 1,
+          int(res0.res.size() / 2) )));
+        for(int i = 0; i < len - 1; i ++) res0.res[i].O();
+        SimpleVector<SimpleVector<num_t> > M0(res0.res.size() - 1);
+        for(int i = 0; i < M0.size(); i ++)
+          M0[i] = p0maxNext<num_t>(res0.res.subVector(0, i + 1));
+        pred.resize(res0.res[0].size()).O();
+        for(int i = 0; i < 3; i ++)
+          pred += normalizeS<num_t>(res0.res[i - 3 + res0.res.size()] + M0[i -
+            3 + M0.size()] + p0maxNext<num_t>(M0.subVector(0, i - 3 + M0.size()
+              )) ).first;
+        pred -= normalizeS<num_t>(unOffsetHalf<num_t>(D.res[D.res.size() - 1])
+          ).first + normalizeS<num_t>(unOffsetHalf<num_t>(D.res[D.res.size() -
+            2]).first;
+      }
 #endif
-      pair<SimpleVector<SimpleVector<num_t> >, num_t> d0(normalizeS<num_t>(
-        D0.res) );
-      M0 = unOffsetHalf<num_t>(predMasp<num_t, 20>(move(d0.first), 2,
-        string("")).subVector(0, M0.size() ) ) * d0.second;
     }
 #if !defined(_USERLAND_)
     pncr_cp->resize(length);
 #endif
    lnext: ;
   }
-#if defined(_P_DELAY_)
-  {
-    SimpleVector<num_t> M1(M0.size());
-    SimpleVector<num_t> M2(M0.size());
-    SimpleVector<num_t> M3(M0.size());
-    M1.O(); M2.O(); M3.O();
-    idFeeder<SimpleVector<num_t> > D2(0);
-    idFeeder<SimpleVector<num_t> > D3(0);
-    D2.res.entity.reserve(Mlen);
-    D3.res.entity.reserve(Mlen);
-    int ctr(0);
-    int tctr(0);
-    for(int i0 = 0; i0 < D1.res.size(); i0 ++) {
-      for(int i = 0; i < cols; i ++) {
-        num_t vpsum(int(0));
-        num_t rvpsum(int(0));
-        for(int j = 0; j < _BURN_; j ++) {
-          const int ii(j + i * _BURN_);
-          vpsum  += M1[ii] + M3[ii];
-          rvpsum += D1.res[i0][ii];
-        }
-#if defined(_P_BARE_)
-        show3(rvpsum);
-        showOut(rvpsum, ctr, tctr);
-#else
-        show3(vpsum *= rvpsum);
-        showOut(vpsum, ctr, tctr);
-#endif
-      }
-      D2.next(D1.res[i0] - M1);
-      D3.next(M1);
-      M1 = p0maxNext<num_t>(D1.res.subVector(0, i0 + 1));
-      M2 = p0maxNext<num_t>(D2.res);
-      M3 = p0maxNext<num_t>(D3.res);
-#if !defined(_USERLAND_)
-      pncr_cp->resize(length);
-#endif
-    }
-  }
-#endif
  bbbreak:
 #if defined(_USERLAND_)
   return 0;
