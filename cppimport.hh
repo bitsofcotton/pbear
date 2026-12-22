@@ -1,33 +1,111 @@
 #if !defined(_SIMPLE_VECTOR_)
 
-// #include <new>
+#if defined(_WITH_CLANGPP_)
+#if defined(IA32)
+void* operator new(unsigned long size);
+void* operator new[](unsigned long size);
+void* operator new(unsigned long size, void* ptr) noexcept;
+void* operator new[](unsigned long size, void* ptr) noexcept;
+#else
+void* operator new(size_t size);
+void* operator new[](size_t size);
+void* operator new(size_t size, void* ptr) noexcept;
+void* operator new[](size_t size, void* ptr) noexcept;
+#endif
+#elif defined(_WITH_GPP_)
+#if defined(IA32)
+inline void* operator new(long unsigned int, void* __p) noexcept { return __p; }
+inline void* operator new[](long unsigned int, void* __p) noexcept { return __p; }
+#else
+inline void* operator new(size_t, void* __p) noexcept { return __p; }
+inline void* operator new[](size_t, void* __p) noexcept { return __p; }
+#endif
+#else
+// XXX: including new or not causes prediction behaviour large change.
+//      don't know why.
+#include <new>
+#endif
 
 template <typename T> T&& move(T& x) { return static_cast<T&&>(x); }
 
-/*
-extern unsigned long long last;
-extern unsigned long long lastptr;
-extern unsigned long long sam_upper;
-extern unsigned long long *v_alloc;
+#if defined(_OPENMP)
+extern vector<size_t> base;
+extern vector<size_t> last;
+extern vector<size_t> lastptr;
+extern vector<vector<size_t> > alloc;
+extern vector<vector<bool> >  in_use;
+extern vector<omp_lock_t> alloc_lock;
+#else
+extern size_t base;
+extern size_t last;
+extern size_t lastptr;
+extern size_t sam_upper;
+extern size_t *v_alloc;
 extern int *in_use;
-*/
+#endif
+
 template <typename T> class SimpleAllocator {
 public:
+  typedef T* pointer;
+  typedef const T* const_pointer;
+  typedef T value_type;
+  size_t vmlieonn() {
+    return 1024 * 1024 * 1024;
+  }
    SimpleAllocator() { }
   template <typename U>  SimpleAllocator(const SimpleAllocator<U>&) { }
    ~SimpleAllocator() { }
    T* allocate(size_t n) {
     n *= sizeof(T);
     n  = (n + _SIMPLEALLOC_ - 1) / _SIMPLEALLOC_ * _SIMPLEALLOC_;
+#if defined(_OPENMP)
+    const int tid(omp_get_thread_num());
+    omp_set_lock(&alloc_lock[tid]);
+    if(alloc[tid].size() <= lastptr[tid]) {
+      alloc[tid].resize(alloc[tid].size() * 2, 0);
+      in_use[tid].resize(in_use[tid].size() * 2, false);
+    }
+    alloc[tid][lastptr[tid]] = n;
+    in_use[tid][lastptr[tid] ++] = true;
+    last[tid] += n;
+    assert(last[tid] - base[tid] <
+      (tid ? vmlieonn() / omp_get_max_threads() / 2 : vmlieonn() / 2) );
+    T* res(reinterpret_cast<T*>(last[tid] - n));
+    omp_unset_lock(&alloc_lock[tid]);
+    return res;
+#else
     if(M_ALLOC <= lastptr) { puts("pool full.\n"); for(;;) ; }
     v_alloc[lastptr] = n;
     in_use[lastptr ++] = 1;
     last += n;
     if(! (last < sam_upper)) { puts("memory full.\n"); for(;;) ;}
     return reinterpret_cast<T*>(last - n);
+#endif
   }
    void deallocate(T* p, size_t n) {
     size_t pp(reinterpret_cast<size_t>(p));
+#if defined(_OPENMP)
+    int tid(0);
+    for( ; tid < omp_get_max_threads(); tid ++)
+      if(base[tid] <= pp && pp <= last[tid]) break;
+    omp_set_lock(&alloc_lock[tid]);
+    size_t work(last[tid]);
+    bool   flag(false);
+    int    i;
+    for(i = lastptr[tid] - 1; 0 <= i; i --) {
+      if((work -= alloc[tid][i]) == pp) break;
+      flag = flag || in_use[tid][i];
+    }
+    in_use[tid][i] = false;
+    assert(0 <= i && pp == work);
+    if(! flag) {
+      for(-- i; 0 < i; i --) {
+        if(in_use[tid][i]) break; work -= alloc[tid][i]; }
+      last[tid]    = work;
+      lastptr[tid] = i + 1;
+    }
+    omp_unset_lock(&alloc_lock[tid]);
+#else
     size_t work(last);
     bool   flag(false);
     int    i;
@@ -42,8 +120,18 @@ public:
       last = work;
       lastptr = i + 1;
     }
+#endif
   }
-   void destroy(T* p) { p->~T(); }
+  T* address(T& x) const { return reinterpret_cast<T*>(&x); }
+  T* address(const T& x) const { return reinterpret_cast<T*>(&x); }
+  T* allocate(size_t n, const void*) { return allocate(n); }
+  size_t max_size() const { return vmlieonn() / sizeof(T); }
+  template <typename U, class ... _Args>  void construct(U* p, _Args&& ... __args) {
+    ::new ((void*)p) U(static_cast<_Args&&>(__args)...);
+  }
+  void destroy(T* p) { p->~T(); }
+  bool operator == (const SimpleAllocator<T>& x) { return true; }
+  bool operator != (const SimpleAllocator<T>& x) { return false; }
 };
 
 template <typename T, class _Allocator = SimpleAllocator<T> > class vector {
@@ -124,6 +212,7 @@ template <typename T, typename U> pair<T, U> make_pair(const T& f, const U& s) {
 }
 
 template <typename T> T abs(const T& x) { return x < T(int(0)) ? - x : x; }
+int abs(const int& x) { return x < 0 ? - x : x; }
 
 template <typename T> void swap(T& x, T& y) {
   const T xx(x);

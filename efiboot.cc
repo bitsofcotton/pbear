@@ -115,32 +115,6 @@ extern "C" {
 #endif
 }
 
-#if defined(_WITH_CLANGPP_)
-#if defined(IA32)
-void* operator new(unsigned long size);
-void* operator new[](unsigned long size);
-void* operator new(unsigned long size, void* ptr) noexcept;
-void* operator new[](unsigned long size, void* ptr) noexcept;
-#else
-void* operator new(size_t size);
-void* operator new[](size_t size);
-void* operator new(size_t size, void* ptr) noexcept;
-void* operator new[](size_t size, void* ptr) noexcept;
-#endif
-#elif defined(_WITH_GPP_)
-#if defined(IA32)
-inline void* operator new(long unsigned int, void* __p) noexcept { return __p; }
-inline void* operator new[](long unsigned int, void* __p) noexcept { return __p; }
-#else
-inline void* operator new(size_t, void* __p) noexcept { return __p; }
-inline void* operator new[](size_t, void* __p) noexcept { return __p; }
-#endif
-#else
-// XXX: including new or not causes prediction behaviour large change.
-//      don't know why.
-#include <new>
-#endif
-
 #define _P_RAW_ 1
 #if !defined(_P_RAW_)
 #define _P_TEST_ 1
@@ -283,15 +257,12 @@ EFI_STATUS calc() {
           pred += normalizeS<num_t>(res0.res[i - 3 + res0.res.size()] + M0[i -
             3 + M0.size()] + p0maxNext<num_t>(M0.subVector(0, i - 3 + M0.size()
               )) ).first;
-        pred -= normalizeS<num_t>(unOffsetHalf<num_t>(D.res[D.res.size() - 1][
-          0])).first + normalizeS<num_t>(unOffsetHalf<num_t>(D.res[D.res.size()
-            - 2][0])).first;
+        pred -= normalizeS<num_t>(D.res[D.res.size() - 1][0]).first +
+          normalizeS<num_t>(D.res[D.res.size() - 2][0]).first;
       }
 #endif
     }
-#if !defined(_USERLAND_)
     pncr_cp->resize(length);
-#endif
    lnext: ;
   }
  bbbreak:
