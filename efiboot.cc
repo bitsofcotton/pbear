@@ -283,9 +283,9 @@ EFI_STATUS calc() {
           pred += normalizeS<num_t>(res0.res[i - 3 + res0.res.size()] + M0[i -
             3 + M0.size()] + p0maxNext<num_t>(M0.subVector(0, i - 3 + M0.size()
               )) ).first;
-        pred -= normalizeS<num_t>(unOffsetHalf<num_t>(D.res[D.res.size() - 1])
-          ).first + normalizeS<num_t>(unOffsetHalf<num_t>(D.res[D.res.size() -
-            2]).first;
+        pred -= normalizeS<num_t>(unOffsetHalf<num_t>(D.res[D.res.size() - 1][
+          0])).first + normalizeS<num_t>(unOffsetHalf<num_t>(D.res[D.res.size()
+            - 2][0])).first;
       }
 #endif
     }
