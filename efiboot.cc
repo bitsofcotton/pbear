@@ -115,11 +115,7 @@ extern "C" {
 #endif
 }
 
-#define _P_RAW_ 1
-#if !defined(_P_RAW_)
 #define _P_TEST_ 1
-#endif
-
 #define _FLOAT_BITS_ 32
 #define _SIMPLEALLOC_ 64
 #include "cppimport.hh"
@@ -175,10 +171,6 @@ EFI_STATUS calc() {
   int ctr(0);
   int tctr(0);
   idFeeder<vector<SimpleVector<num_t> > > D(length);
-#if defined(_P_RAW_)
-  idFeeder<SimpleVector<num_t> > res0(length);
-  SimpleVector<num_t> pred;
-#endif
 #if !defined(_USERLAND_)
   pncr_cp->reserve(Mlen);
 #endif
@@ -229,38 +221,13 @@ EFI_STATUS calc() {
       D.next(vvbuf);
     }
     if(D.full) {
+      // N.B. we might need each stage PRNG mixing (this is twice we impl.).
       SimpleVector<vector<SimpleVector<num_t> > > cache(D.res);
-#if defined(_P_TEST_)
       SimpleVector<SimpleVector<num_t> > j(predVec<num_t, 2>(move(cache), 2, string("j")));
       num_t x(int(0));
       for(int i = 0; i < j[0].size(); i ++) x += j[0][i];
       show3(x);
       showOut(x, ctr, tctr);
-#else
-      if(pred.size()) {
-        num_t x(int(0));
-        const SimpleVector<num_t> j(pred.tdot(D.res[D.res.size() - 1][0]));
-        for(int i = 0; i < j.size(); i ++) x += j[i];
-        show3(x);
-        showOut(x, ctr, tctr);
-      }
-      res0.next(predVec<num_t, 2>(move(cache), 2, string("j") )[0]);
-      if(res0.full) {
-        const int len(res0.res.size() - min(loop82(), max(loop22<num_t>() + 1,
-          int(res0.res.size() / 2) )));
-        for(int i = 0; i < len - 1; i ++) res0.res[i].O();
-        SimpleVector<SimpleVector<num_t> > M0(res0.res.size() - 1);
-        for(int i = 0; i < M0.size(); i ++)
-          M0[i] = p0maxNext<num_t>(res0.res.subVector(0, i + 1));
-        pred.resize(res0.res[0].size()).O();
-        for(int i = 0; i < 3; i ++)
-          pred += normalizeS<num_t>(res0.res[i - 3 + res0.res.size()] + M0[i -
-            3 + M0.size()] + p0maxNext<num_t>(M0.subVector(0, i - 3 + M0.size()
-              )) ).first;
-        pred -= normalizeS<num_t>(D.res[D.res.size() - 1][0]).first +
-          normalizeS<num_t>(D.res[D.res.size() - 2][0]).first;
-      }
-#endif
     }
     pncr_cp->resize(length);
    lnext: ;
