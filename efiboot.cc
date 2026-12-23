@@ -84,7 +84,7 @@ extern "C" {
     size_t heap = 0;
     EFI_STATUS status;
     status = BS->AllocatePages(AllocateAnyPages, EfiLoaderData,
-      1200 * 1024 * 1024 / (4 * 1024), &heap);
+      1200 * 1024 * 1024 / (4 * 1024), (unsigned long long*)&heap);
     if (status != EFI_SUCCESS)
       panic("BS->AllocatePages()");
     size_t stack(heap);
@@ -115,7 +115,6 @@ extern "C" {
 #endif
 }
 
-#define _P_TEST_ 1
 #define _FLOAT_BITS_ 32
 #define _SIMPLEALLOC_ 64
 #include "cppimport.hh"
@@ -171,8 +170,11 @@ EFI_STATUS calc() {
   int ctr(0);
   int tctr(0);
   idFeeder<vector<SimpleVector<num_t> > > D(length);
+#if !defined(_P_TEST_)
+  SimpleVector<num_t> pred;
+#endif
 #if !defined(_USERLAND_)
-  pncr_cp->reserve(Mlen);
+  pncr_cp->reserve(length);
 #endif
   for(int lc = 0; 0 <= lc; lc ++) {
     SimpleVector<num_t> vbuf(cols);
@@ -223,11 +225,22 @@ EFI_STATUS calc() {
     if(D.full) {
       // N.B. we might need each stage PRNG mixing (this is twice we impl.).
       SimpleVector<vector<SimpleVector<num_t> > > cache(D.res);
+#if defined(_P_TEST_)
       SimpleVector<SimpleVector<num_t> > j(predVec<num_t, 2>(move(cache), 2, string("j")));
       num_t x(int(0));
       for(int i = 0; i < j[0].size(); i ++) x += j[0][i];
       show3(x);
       showOut(x, ctr, tctr);
+#else
+      if(pred.size()) {
+        num_t x(int(0));
+        for(int i = 0; i < pred.size(); i ++) x += pred[i] * D.res[D.res.size() - 1][0][i];
+        show3(x);
+        showOut(x, ctr, tctr);
+      }
+      pred = const_cast<const SimpleVector<num_t>&>(predVec<num_t, 2>(
+        move(cache), 2, string("j"))[0]);
+#endif
     }
     pncr_cp->resize(length);
    lnext: ;
