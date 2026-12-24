@@ -115,6 +115,7 @@ extern "C" {
 #endif
 }
 
+#define _P_TEST_ 1
 #define _FLOAT_BITS_ 32
 #define _SIMPLEALLOC_ 64
 #include "cppimport.hh"
@@ -170,7 +171,7 @@ EFI_STATUS calc() {
   int ctr(0);
   int tctr(0);
   idFeeder<vector<SimpleVector<num_t> > > D(length);
-#if !defined(_P_TEST_)
+#if !defined(_P_TEST_RAW_)
   SimpleVector<num_t> pred;
 #endif
 #if !defined(_USERLAND_)
@@ -225,7 +226,7 @@ EFI_STATUS calc() {
     if(D.full) {
       // N.B. we might need each stage PRNG mixing (this is twice we impl.).
       SimpleVector<vector<SimpleVector<num_t> > > cache(D.res);
-#if defined(_P_TEST_)
+#if defined(_P_TEST_RAW_)
       SimpleVector<SimpleVector<num_t> > j(predVec<num_t, 2>(move(cache), 2, string("j")));
       num_t x(int(0));
       for(int i = 0; i < j[0].size(); i ++) x += j[0][i];
@@ -238,6 +239,9 @@ EFI_STATUS calc() {
         show3(x);
         showOut(x, ctr, tctr);
       }
+      for(int i = 1; i < cache.size(); i ++)
+        cache[i - 1] = const_cast<const vector<SimpleVector<num_t> >&>(cache[i]);
+      cache[cache.size() - 1][0].O(- num_t(int(1)) );
       pred = const_cast<const SimpleVector<num_t>&>(predVec<num_t, 2>(
         move(cache), 2, string("j"))[0]);
 #endif
