@@ -84,14 +84,14 @@ extern "C" {
     size_t heap = 0;
     EFI_STATUS status;
     status = BS->AllocatePages(AllocateAnyPages, EfiLoaderData,
-      1200 * 1024 * 1024 / (4 * 1024), (unsigned long long*)&heap);
+      size_t(4000) * 1024 * 1024 / (4 * 1024), (unsigned long long*)&heap);
     if (status != EFI_SUCCESS)
       panic("BS->AllocatePages()");
     size_t stack(heap);
     v_alloc = reinterpret_cast<size_t*>(heap + 64 * 1024 * 1024);
     in_use  = reinterpret_cast<int*>(heap + M_ALLOC * sizeof(size_t) + 64 * 1024 * 1024);
     last    = heap + M_ALLOC * sizeof(size_t) * 2 + 64 * 1024 * 1024;
-    sam_upper = heap + 1200 * 1024 * 1024;
+    sam_upper = heap + size_t(4000) * 1024 * 1024;
     lastptr = 0;
     return stack;
   }
@@ -141,24 +141,25 @@ static void showOut(const num_t& sum, int& ctr, int& tctr) {
 
 #if defined(_USERLAND_)
 int main(int argc, char* argv[]) {
-  size_t heap = (size_t)malloc(1200 * 1024 * 1024);
+  size_t heap = (size_t)malloc(size_t(4000) * 1024 * 1024);
   size_t stack(heap);
   v_alloc = reinterpret_cast<size_t*>(heap + 32 * 1024 * 1024);
   in_use  = reinterpret_cast<int*>(heap + M_ALLOC * sizeof(size_t) + 32 * 1024 * 1024);
   last    = heap + M_ALLOC * sizeof(size_t) * 2 + 32 * 1024 * 1024;
-  sam_upper = heap + 1200 * 1024 * 1024;
+  sam_upper = heap + size_t(4000) * 1024 * 1024;
   lastptr = 0;
 #else
 EFI_STATUS calc() {
 #endif
   puts("preparing...");
-  const int cols(4);
-  const int length(loop22<num_t>() + 2 + (1 << cols));
+  const int cols(1);
+  const int length(loop22<num_t>() + 2 + (1 << (cols << 2) ) );
+  const int pnlen(min(length, 100));
   const num_t bmsqpi(binMargin<num_t>(sqrt(num_t().pi()) / num_t(int(4))));
   puthex(bmsqpi.m); puthex(bmsqpi.e);
 #if defined(_USERLAND_)
   const int m('r');
-  for(int i = length; 0 < i; i --) pnextcacher<num_t>(i, 1);
+  for(int i = pnlen; 0 < i; i --) pnextcacher<num_t>(i, 1);
 #else
  mode:
   int m('r');
@@ -166,7 +167,7 @@ EFI_STATUS calc() {
   while(true) switch(m = efi_cons_getc(0)) {
     case 'n': case 'r': case 'k': goto bbreak; }
  bbreak:
-  for(int i = length; 0 < i; i --) pnextcacher<num_t>(i, 1);
+  for(int i = pnlen; 0 < i; i --) pnextcacher<num_t>(i, 1);
 #endif
   int ctr(0);
   int tctr(0);
@@ -175,7 +176,7 @@ EFI_STATUS calc() {
   SimpleVector<num_t> pred;
 #endif
 #if !defined(_USERLAND_)
-  pncr_cp->reserve(length);
+  pncr_cp->reserve(pnlen);
 #endif
   for(int lc = 0; 0 <= lc; lc ++) {
     SimpleVector<num_t> vbuf(cols);
