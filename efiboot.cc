@@ -153,7 +153,7 @@ EFI_STATUS calc() {
 #endif
   puts("preparing...");
   const int cols(1);
-  const int length(loop22<num_t>() + 2 + (1 << (cols << 2) ) );
+  const int length(loop22<num_t>() + 2 + (1 << (cols << 3) ) );
   const int pnlen(min(length, 100));
   const num_t bmsqpi(binMargin<num_t>(sqrt(num_t().pi()) / num_t(int(4))));
   puthex(bmsqpi.m); puthex(bmsqpi.e);
